@@ -65,3 +65,4 @@ progress.md
 site/
 .showcase-venv/
 showcase/demo_raw.mp4
+showcase/.build/

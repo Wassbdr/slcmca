@@ -43,6 +43,7 @@ dev = [
 ]
 docs = ["mkdocs>=1.6,<2"]
 showcase = ["matplotlib>=3.7"]
+video = ["manim==0.19.0", "pillow>=10", "numpy>=1.24"]
 
 [project.urls]
 Repository = "https://github.com/Wassbdr/slcmca"

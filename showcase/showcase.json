@@ -14,10 +14,10 @@
   ],
   "demo": {
     "gif": "showcase/demo.gif",
-    "mp4": "showcase/demo.mp4",
+    "mp4": "showcase/videos/demo.mp4",
     "poster": "showcase/poster.png",
     "kind": "live",
-    "caption": "Check an infeasible shop objective, then print its highest-ranked repair."
+    "caption": "Check an infeasible shop objective, apply the suggested threshold, pass."
   },
   "reproduce": [
     "python -m pip install .",
@@ -52,9 +52,9 @@
     }
   ],
   "limits": [
-    "The exact calculation assumes independent failure states for distinct services.",
+    "Distinct services fail independently unless a common cause is declared.",
     "Trace imports do not infer redundancy or local service availability.",
-    "The repair ranking changes one service at a time."
+    "Joint repair chooses from a fixed list of availability levels."
   ],
   "role": "Sole developer. Built during my ML research internship at Devoteam (AIOps), where it is used internally. Co-author of the accompanying research, which I presented in the ISSRE 2026 industry session.",
   "repo": "https://github.com/Wassbdr/slcmca"
