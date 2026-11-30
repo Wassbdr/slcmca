@@ -1,0 +1,42 @@
+name: availability
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  examples:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    env:
+      # Pull requests from forks get a read-only token and cannot upload.
+      UPLOAD: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork == false }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: shop.yaml meets its 99.9% commitment
+        uses: ./
+        with:
+          topology: examples/shop.yaml
+          category: slacheck/shop
+          upload-sarif: ${{ env.UPLOAD }}
+      - name: shop-zones.yaml cannot meet 99.9% once both databases share a zone
+        id: zones
+        uses: ./
+        continue-on-error: true
+        with:
+          topology: examples/shop-zones.yaml
+          category: slacheck/shop-zones
+          upload-sarif: ${{ env.UPLOAD }}
+      - name: The shared-zone example must stay infeasible
+        env:
+          OUTCOME: ${{ steps.zones.outcome }}
+          SARIF_FILE: ${{ steps.zones.outputs.sarif-file }}
+        run: |
+          test "$OUTCOME" = failure
+          jq -e '.runs[0].results[0].ruleId == "availability.infeasible"' "$SARIF_FILE"

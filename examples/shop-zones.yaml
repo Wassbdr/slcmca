@@ -1,0 +1,39 @@
+# The shop from examples/shop.yaml, with both database replicas placed in one zone.
+#   slacheck check examples/shop-zones.yaml
+#
+# Every availability_pct is the measured availability of that service, zone outages
+# included. The zone only says which services go down together.
+
+entrypoint: frontend
+
+global_target:
+  availability_pct: 99.9
+
+components:
+  - name: frontend
+    slo: { availability_pct: 99.995 }
+  - name: catalog
+    slo: { availability_pct: 99.99 }
+  - name: cart
+    slo: { availability_pct: 99.99 }
+  - name: checkout
+    slo: { availability_pct: 99.99 }
+  - name: payment
+    slo: { availability_pct: 99.95 }
+  - name: db-primary
+    slo: { availability_pct: 99.9 }
+  - name: db-replica
+    slo: { availability_pct: 99.9 }
+
+edges:
+  - { source: frontend, target: catalog, edge_type: conjunctive }
+  - { source: frontend, target: cart, edge_type: conjunctive }
+  - { source: frontend, target: checkout, edge_type: conjunctive }
+  - { source: checkout, target: payment, edge_type: conjunctive }
+  - { source: catalog, target: db-primary, edge_type: disjunctive }
+  - { source: catalog, target: db-replica, edge_type: disjunctive }
+
+common_causes:
+  - name: zone-a
+    availability_pct: 99.95
+    members: [db-primary, db-replica]

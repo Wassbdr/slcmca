@@ -5,4 +5,4 @@ paper. The ``envelope`` subpackage is the pure math core and MUST NOT import
 anything from ``datadog``.
 """
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"

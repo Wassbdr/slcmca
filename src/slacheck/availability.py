@@ -1,10 +1,10 @@
-"""Availability of a typed graph with independent service states."""
+"""Exact availability of a typed graph, with optional common causes shared by services."""
 
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from graphlib import CycleError, TopologicalSorter
 from typing import TYPE_CHECKING
 
@@ -15,10 +15,20 @@ _NODE_LIMIT = 100_000
 
 
 @dataclass(frozen=True)
+class CommonCause:
+    """A zone, node pool or other shared resource whose outage takes every member down."""
+
+    name: str
+    availability_pct: float
+    members: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class AvailabilityTopology:
     entrypoint: str
     availability: Mapping[str, float | None]
     edges: list[tuple[str, str, str]]
+    common_causes: Sequence[CommonCause] = ()
 
     @classmethod
     def from_dependency_graph(cls, graph: DependencyGraph) -> AvailabilityTopology:
@@ -35,6 +45,8 @@ class AvailabilityCheck:
     target_pct: float
     feasible: bool
     thresholds_pct: dict[str, float | None]
+    cause_thresholds_pct: dict[str, float | None] = field(default_factory=dict)
+    independent_achievable_pct: float | None = None
 
 
 @dataclass(frozen=True)
@@ -168,24 +180,26 @@ def _percentage(value: float | None, field: str) -> float:
     return value
 
 
-def check_availability(
-    graph: DependencyGraph | AvailabilityTopology, target_pct: float,
-) -> AvailabilityCheck:
-    """Check entrypoint availability and return exact conditional thresholds.
+@dataclass
+class _Model:
+    """Compiled failure function: one variable per reachable service, then one per cause."""
 
-    Distinct services have independent up/down states. Repeated references to
-    one service use the same state. Each caller needs every conjunctive callee
-    and at least one disjunctive callee if it has a disjunctive group.
+    diagram: _DecisionDiagram
+    root: int
+    services: list[str]
+    causes: list[str]
+    downtime: list[float]
+    shared: list[float]
 
-    Thresholds hold all other service measurements fixed; None means the target
-    cannot be met by changing that service alone. Unreachable services are not
-    included. Raises ValueError for invalid inputs or excessive diagram size.
-    """
-    target_pct = _percentage(target_pct, "the target")
-    topology = (
-        graph if isinstance(graph, AvailabilityTopology)
-        else AvailabilityTopology.from_dependency_graph(graph)
-    )
+    def failure(self, downtime: Sequence[float]) -> float:
+        nodes = self.diagram.nodes
+        value = [1.0, 0.0]
+        for v, down, up in nodes[2:self.root + 1]:
+            value.append(downtime[v] * value[down] + (1 - downtime[v]) * value[up])
+        return value[self.root]
+
+
+def _compile(topology: AvailabilityTopology) -> _Model:
     entrypoint = topology.entrypoint
     if entrypoint not in topology.availability:
         raise ValueError(f"add entrypoint service {entrypoint!r} to components.")
@@ -213,12 +227,49 @@ def check_availability(
         if name not in index:
             index[name] = len(index)
             pending.extend(reversed(required[name] + fallback[name]))
-    downtime = [
-        (100 - _percentage(topology.availability[name], f"{name}.availability_pct"))
-        / 100
-        for name in index
-    ]
-    diagram = _DecisionDiagram(len(index))
+
+    causes: dict[str, int] = {}
+    cause_up: list[float] = []
+    exposure: dict[str, list[int]] = {name: [] for name in index}
+    for cause in topology.common_causes:
+        if cause.name in causes or cause.name in topology.availability:
+            raise ValueError(f"give common cause {cause.name!r} a name used by nothing else.")
+        up = _percentage(cause.availability_pct, f"common cause {cause.name}.availability_pct")
+        if len(set(cause.members)) != len(cause.members):
+            raise ValueError(f"list each member of common cause {cause.name!r} once.")
+        for member in cause.members:
+            if member not in topology.availability:
+                raise ValueError(
+                    f"declare member {member!r} of common cause {cause.name!r} in components."
+                )
+        members = [member for member in cause.members if member in index]
+        if not members:
+            continue
+        causes[cause.name] = len(index) + len(causes)
+        cause_up.append(up / 100)
+        for member in members:
+            exposure[member].append(causes[cause.name])
+
+    downtime = []
+    shared = []
+    for name in index:
+        percent = _percentage(topology.availability[name], f"{name}.availability_pct")
+        if not exposure[name]:
+            downtime.append((100 - percent) / 100)
+            shared.append(1.0)
+            continue
+        measured = percent / 100
+        factor = math.prod(cause_up[v - len(index)] for v in exposure[name])
+        if measured > factor:
+            raise ValueError(
+                f"lower {name}.availability_pct or raise its common causes: a service cannot "
+                "be more available than the resources it runs on."
+            )
+        downtime.append(1 - measured / factor if factor else 0.0)
+        shared.append(factor)
+    downtime.extend(1 - up for up in cause_up)
+
+    diagram = _DecisionDiagram(len(downtime))
     roots: dict[str, int] = {}
     try:
         while order.is_active():
@@ -226,33 +277,84 @@ def check_availability(
             for name in ready:
                 if name not in index:
                     continue
-                members = [diagram.node(index[name], 0, 1), *(roots[c] for c in required[name])]
+                parts = [
+                    diagram.node(index[name], 0, 1),
+                    *(diagram.node(v, 0, 1) for v in exposure[name]),
+                    *(roots[c] for c in required[name]),
+                ]
                 if fallback[name]:
-                    members.append(diagram.group(False, [roots[c] for c in fallback[name]]))
-                roots[name] = diagram.group(True, members)
+                    parts.append(diagram.group(False, [roots[c] for c in fallback[name]]))
+                roots[name] = diagram.group(True, parts)
             order.done(*ready)
     except RecursionError as exc:
         raise ValueError(
             "availability graph exceeds the decision diagram depth limit; "
             "split it into smaller commitment scopes."
         ) from exc
+    return _Model(diagram, roots[entrypoint], list(index), list(causes), downtime, shared)
 
-    failure, slopes = diagram.failure_and_slopes(roots[entrypoint], downtime)
+
+def check_availability(
+    graph: DependencyGraph | AvailabilityTopology, target_pct: float,
+) -> AvailabilityCheck:
+    """Check entrypoint availability and return exact conditional thresholds.
+
+    Distinct services have independent up/down states unless they share a
+    common cause. Repeated references to one service use the same state. Each
+    caller needs every conjunctive callee and at least one disjunctive callee
+    if it has a disjunctive group.
+
+    A common cause is one more up/down state that all its members need. Each
+    declared service availability is the measured one, outages of its common
+    causes included, so adding a common cause changes the correlation between
+    members and not any single service availability.
+
+    Thresholds hold all other service measurements fixed; None means the target
+    cannot be met by changing that service alone. Unreachable services are not
+    included. Raises ValueError for invalid inputs or excessive diagram size.
+    """
+    target_pct = _percentage(target_pct, "the target")
+    topology = (
+        graph if isinstance(graph, AvailabilityTopology)
+        else AvailabilityTopology.from_dependency_graph(graph)
+    )
+    model = _compile(topology)
+    downtime = model.downtime
+    failure, slopes = model.diagram.failure_and_slopes(model.root, downtime)
     budget = (100 - target_pct) / 100
     tolerance = 8 * math.ulp(budget) if budget else 0
-    thresholds: dict[str, float | None] = {}
-    for name, q, slope in zip(index, downtime, slopes, strict=True):
+
+    def threshold(q: float, slope: float, ceiling: float) -> float | None:
         up = failure - q * slope
         down = failure + (1 - q) * slope
         if up > budget + tolerance:
-            thresholds[name] = None
-        elif down <= budget + tolerance:
-            thresholds[name] = 0.0
-        else:
-            thresholds[name] = min(100.0, 100 * (down - budget) / slope)
+            return None
+        if down <= budget + tolerance:
+            return 0.0
+        return min(100.0 * ceiling, 100 * ceiling * (down - budget) / slope)
+
+    count = len(model.services)
+    thresholds = {
+        name: threshold(q, slope, ceiling)
+        for name, q, slope, ceiling in zip(
+            model.services, downtime, slopes, model.shared, strict=False,
+        )
+    }
+    cause_thresholds = {
+        name: threshold(q, slope, 1.0)
+        for name, q, slope in zip(model.causes, downtime[count:], slopes[count:], strict=True)
+    }
+    independent = None
+    if model.causes:
+        plain = _compile(AvailabilityTopology(
+            topology.entrypoint, topology.availability, topology.edges,
+        ))
+        independent = 100 - 100 * plain.failure(plain.downtime)
     return AvailabilityCheck(
         achievable_pct=100 - 100 * failure,
         target_pct=target_pct,
         feasible=failure <= budget + tolerance,
         thresholds_pct=thresholds,
+        cause_thresholds_pct=cause_thresholds,
+        independent_achievable_pct=independent,
     )

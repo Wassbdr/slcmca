@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "slacheck"
-version = "0.2.0"
+version = "0.3.0"
 description = "Check availability commitments against a service dependency graph."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 authors = [{ name = "Wassim Badraoui" }]
-keywords = ["sre", "slo", "availability", "opentelemetry", "openslo"]
+keywords = ["sre", "slo", "availability", "opentelemetry", "openslo", "sloth", "pyrra", "sarif"]
 classifiers = [
     "Environment :: Console",
     "Intended Audience :: Developers",
@@ -96,6 +96,8 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.ruff.lint.per-file-ignores]
 # typer's API intentionally calls Option()/Argument() in parameter defaults.
 "src/slacheck/cli.py" = ["B008"]
+# terminal commands and camera keyframes read better on one line.
+"showcase/video/*.py" = ["E501"]
 # the eval generator inserts src/ on sys.path before importing slacheck (E402 intentional).
 "scripts/gen_eval.py" = ["E402"]
 

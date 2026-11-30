@@ -39,6 +39,8 @@ jobs:
           python-version: "3.12"
       - run: python -m pip install ".[docs]"
       - run: make docs
+      - name: Build distributions and rehearse the upload without publishing
+        run: make dist
       - uses: ./
         with:
           topology: examples/shop-openslo.yaml

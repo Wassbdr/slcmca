@@ -1,0 +1,69 @@
+# Call graph of sock-shop, read from https://github.com/microservices-demo/front-end
+# at commit 52dee656f4423be041619bbb090205f912e00113 (Apache-2.0).
+# Regenerate with: python -m scripts.public_topologies
+entrypoint: front-end
+components:
+- name: front-end
+  kind: service
+- name: carts
+  kind: service
+- name: carts-db
+  kind: store
+- name: catalogue
+  kind: service
+- name: catalogue-db
+  kind: store
+- name: orders
+  kind: service
+- name: orders-db
+  kind: store
+- name: payment
+  kind: service
+- name: shipping
+  kind: service
+- name: rabbitmq
+  kind: store
+- name: user
+  kind: service
+- name: user-db
+  kind: store
+edges:
+- source: front-end
+  target: carts
+  edge_type: conjunctive
+- source: carts
+  target: carts-db
+  edge_type: conjunctive
+- source: front-end
+  target: catalogue
+  edge_type: conjunctive
+- source: catalogue
+  target: catalogue-db
+  edge_type: conjunctive
+- source: front-end
+  target: orders
+  edge_type: conjunctive
+- source: orders
+  target: carts
+  edge_type: conjunctive
+- source: orders
+  target: orders-db
+  edge_type: conjunctive
+- source: orders
+  target: payment
+  edge_type: conjunctive
+- source: orders
+  target: shipping
+  edge_type: conjunctive
+- source: shipping
+  target: rabbitmq
+  edge_type: conjunctive
+- source: orders
+  target: user
+  edge_type: conjunctive
+- source: user
+  target: user-db
+  edge_type: conjunctive
+- source: front-end
+  target: user
+  edge_type: conjunctive

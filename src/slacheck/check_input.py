@@ -7,7 +7,7 @@ from typing import Any
 
 import yaml
 
-from slacheck.availability import AvailabilityTopology
+from slacheck.availability import AvailabilityTopology, CommonCause
 
 _LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
@@ -65,6 +65,21 @@ def load_check_input(path: Path) -> tuple[AvailabilityTopology, float | None]:
         if incoming.setdefault(b, kind) != kind:
             raise ValueError(f"use one dependency type for all edges into {b!r}.")
         edges.append((a, b, kind))
+    causes = []
+    for item in _list(raw.get("common_causes", []), "common_causes"):
+        cause = _mapping(item, "each common cause")
+        name = _name(cause.get("name"), "common_causes.name")
+        up = _availability(cause.get("availability_pct"), f"common cause {name}.availability_pct")
+        if up is None:
+            raise ValueError(f"set common cause {name}.availability_pct.")
+        members = [
+            _name(member, f"common cause {name}.members")
+            for member in _list(cause.get("members"), f"common cause {name}.members")
+        ]
+        causes.append(CommonCause(name, up, tuple(members)))
     target = raw.get("global_target")
     value = None if target is None else _mapping(target, "global_target").get("availability_pct")
-    return AvailabilityTopology(entrypoint, availability, edges), _availability(value, "target")
+    return (
+        AvailabilityTopology(entrypoint, availability, edges, tuple(causes)),
+        _availability(value, "target"),
+    )

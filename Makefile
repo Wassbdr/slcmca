@@ -4,7 +4,7 @@
 
 PY ?= python
 
-.PHONY: help check test lint types eval bench bench-tools docs showcase figures reproduce paper clean-paper
+.PHONY: help check test lint types eval bench bench-tools bench-data bench-extended dist docs showcase figures reproduce paper clean-paper
 
 help:  ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | \
@@ -29,6 +29,15 @@ bench:  ## Compare topology checks and any installed reference tools
 
 bench-tools:  ## Download and verify pinned reference binaries for Linux x86-64
 	$(PY) -m scripts.bench_tools
+
+bench-data:  ## Extract the public call graphs (downloads two Alibaba trace files, 385 MB)
+	$(PY) -m scripts.public_topologies --alibaba
+
+bench-extended:  ## Public call graphs, joint repair and common-cause results
+	$(PY) -m scripts.bench_extended
+
+dist:  ## Build the sdist and wheel, check metadata, install the wheel in a clean venv
+	bash scripts/release_check.sh
 
 docs:  ## Build the documentation with link checks
 	$(PY) -m mkdocs build --strict

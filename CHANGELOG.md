@@ -1,5 +1,24 @@
 # Changelog
 
+Versions follow [Semantic Versioning](https://semver.org/).
+
+## 0.3.0
+
+- Model shared zones and other common causes with `common_causes` in the
+  topology. The result stays exact, and the report shows the verdict the
+  independent model would have given.
+- Add `slacheck check --joint-repair` and `slacheck.repair.minimum_cost_repair`:
+  the cheapest set of service changes that makes a target feasible.
+- Add `slacheck export --format sloth|pyrra|openslo` to write one objective per
+  service from a feasible topology.
+- Add a pull request workflow that uploads SARIF for the examples to GitHub
+  code scanning. The action gains `category` and `python-version` inputs, a
+  `feasible` output and Marketplace branding.
+- Add `make bench-extended`: public call graphs from Online Boutique,
+  DeathStarBench, Train Ticket, Sock Shop and the Alibaba traces, a joint repair
+  benchmark against a hand worksheet, and a common-cause case.
+- Add `make dist`, a build and upload rehearsal that does not publish.
+
 ## 0.2.0
 
 - Make exact availability the default for `slacheck check`, with shared

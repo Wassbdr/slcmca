@@ -1,0 +1,73 @@
+# Call graph of online-boutique, read from https://github.com/GoogleCloudPlatform/microservices-demo
+# at commit c7cb6d5bfd6ea3aed768634ebbcb98cb7a523712 (Apache-2.0).
+# Regenerate with: python -m scripts.public_topologies
+entrypoint: frontend
+components:
+- name: frontend
+  kind: service
+- name: adservice
+  kind: service
+- name: cartservice
+  kind: service
+- name: redis-cart
+  kind: store
+- name: checkoutservice
+  kind: service
+- name: currencyservice
+  kind: service
+- name: emailservice
+  kind: service
+- name: paymentservice
+  kind: service
+- name: productcatalogservice
+  kind: service
+- name: shippingservice
+  kind: service
+- name: recommendationservice
+  kind: service
+edges:
+- source: frontend
+  target: adservice
+  edge_type: conjunctive
+- source: frontend
+  target: cartservice
+  edge_type: conjunctive
+- source: cartservice
+  target: redis-cart
+  edge_type: conjunctive
+- source: frontend
+  target: checkoutservice
+  edge_type: conjunctive
+- source: checkoutservice
+  target: cartservice
+  edge_type: conjunctive
+- source: checkoutservice
+  target: currencyservice
+  edge_type: conjunctive
+- source: checkoutservice
+  target: emailservice
+  edge_type: conjunctive
+- source: checkoutservice
+  target: paymentservice
+  edge_type: conjunctive
+- source: checkoutservice
+  target: productcatalogservice
+  edge_type: conjunctive
+- source: checkoutservice
+  target: shippingservice
+  edge_type: conjunctive
+- source: frontend
+  target: currencyservice
+  edge_type: conjunctive
+- source: frontend
+  target: productcatalogservice
+  edge_type: conjunctive
+- source: frontend
+  target: recommendationservice
+  edge_type: conjunctive
+- source: recommendationservice
+  target: productcatalogservice
+  edge_type: conjunctive
+- source: frontend
+  target: shippingservice
+  edge_type: conjunctive

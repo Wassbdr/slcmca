@@ -1,5 +1,9 @@
 name: Check availability commitment
 description: Fail a topology change when the entrypoint cannot meet its declared availability SLO.
+author: Wassim Badraoui
+branding:
+  icon: check-circle
+  color: blue
 inputs:
   topology:
     description: Path to a topology YAML file or an OpenSLO v1 bundle.
@@ -20,16 +24,27 @@ inputs:
     description: Upload findings to GitHub code scanning. Requires security-events write access.
     required: false
     default: "true"
+  category:
+    description: Code scanning category. Use one per topology when a workflow checks several.
+    required: false
+    default: slacheck
+  python-version:
+    description: Python version used to run slacheck.
+    required: false
+    default: "3.12"
 outputs:
   sarif-file:
     description: Local path to the SARIF report, if the check produced one.
     value: ${{ steps.check.outputs.sarif-file }}
+  feasible:
+    description: '"true" when the commitment is feasible, "false" when it is not.'
+    value: ${{ steps.check.outputs.feasible }}
 runs:
   using: composite
   steps:
     - uses: actions/setup-python@v5
       with:
-        python-version: "3.12"
+        python-version: ${{ inputs.python-version }}
     - name: Install slacheck
       shell: bash
       env:
@@ -52,6 +67,10 @@ runs:
         status=0
         slacheck "${args[@]}" -- "$TOPOLOGY" > "$report" || status=$?
         printf 'status=%s\n' "$status" >> "$GITHUB_OUTPUT"
+        case "$status" in
+          0) printf 'feasible=true\n' >> "$GITHUB_OUTPUT" ;;
+          1) printf 'feasible=false\n' >> "$GITHUB_OUTPUT" ;;
+        esac
         if [[ -s "$report" ]]; then
           printf 'sarif-file=%s\n' "$report" >> "$GITHUB_OUTPUT"
         fi
@@ -59,7 +78,7 @@ runs:
       if: ${{ steps.check.outputs.sarif-file != '' && inputs.upload-sarif == 'true' }}
       with:
         sarif_file: ${{ steps.check.outputs.sarif-file }}
-        category: slacheck
+        category: ${{ inputs.category }}
     - name: Enforce commitment
       if: ${{ always() }}
       shell: bash

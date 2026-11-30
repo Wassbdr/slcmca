@@ -53,3 +53,70 @@ their correlation. The graph is compiled to a reduced ordered decision
 diagram, then one forward and one reverse pass solve the thresholds. Some
 graphs require exponentially many decision nodes. The checker refuses scopes
 too large to compile instead of substituting an approximation.
+
+## Timing on a second machine
+
+The runtime table in [results.md](results.md) is from the Intel Xeon machine
+named in its header. The same 200-service CLI measurement, seven samples, run
+by the owner on an AMD Ryzen 5 5600H / WSL2: 175 ms median, 229 ms max.
+
+## Public call graphs
+
+`make bench-extended` writes [extended.md](extended.md) and
+[extended.json](extended.json). It evaluates call graphs that the author did
+not write:
+
+| Dataset | Source | Licence | In this repository |
+| --- | --- | --- | --- |
+| Online Boutique | [GoogleCloudPlatform/microservices-demo](https://github.com/GoogleCloudPlatform/microservices-demo) | Apache-2.0 | `public/online-boutique.yaml` |
+| DeathStarBench social network and hotel reservation | [delimitrou/DeathStarBench](https://github.com/delimitrou/DeathStarBench) | Apache-2.0 | `public/social-network.yaml`, `public/hotel-reservation.yaml` |
+| Train Ticket | [FudanSELab/train-ticket](https://github.com/FudanSELab/train-ticket) | Apache-2.0 | `public/train-ticket-*.yaml` |
+| Sock Shop | [microservices-demo](https://github.com/microservices-demo) service repositories | Apache-2.0 | `public/sock-shop.yaml` |
+| Alibaba microservice traces 2021 and 2022 | [alibaba/clusterdata](https://github.com/alibaba/clusterdata) | research and study use, no redistribution licence | not committed |
+
+`python -m scripts.public_topologies` reads each application graph from source
+at the commit pinned in [scripts/public_topologies.py](../scripts/public_topologies.py):
+Kubernetes `*_ADDR` variables for Online Boutique, `config_json` lookups and
+Lua clients for the social network, `srv-*` dials and store handles for hotel
+reservation, `ts-*-service` names in Java sources for Train Ticket, and one
+checked source pattern per edge for Sock Shop. Train Ticket has no single
+front door in its sources, so the five uncalled services with the largest
+reachable sets each give one graph. Back edges of call cycles are dropped.
+
+`make bench-data` also downloads the first call graph file of each Alibaba
+release (162 MB and 223 MB) into `.bench-data/`. For each release it takes the
+200 most frequent entry services, builds the union call graph of their traces,
+and keeps the first five with 5 to 60 services. Service identifiers in the
+traces are already hashed; the derived files rename them `ms-00`, `ms-01` and
+so on. Downstream services reached by `db`, `mc` or `mq` calls are stores.
+Cite [Luo et al., SoCC 2021](https://doi.org/10.1145/3472883.3487003) when
+using the traces.
+
+### SLO assignment protocol
+
+The public graphs carry no SLOs. The protocol below is fixed before any
+checker runs and does not look at the graph:
+
+1. Each service draws its availability uniformly from 99.9%, 99.95% and
+   99.99%. Each store (database, cache, queue) draws from 99.95%, 99.99% and
+   99.995%. These are the tiers cloud providers publish for single-zone
+   compute and managed stores.
+2. The draw is seeded by the graph name and a seed in 1, 2, 3.
+3. Each assignment is checked against three entrypoint targets: 99%, 99.5%
+   and 99.9%.
+4. Every observed call is required. A trace or a source reference shows that
+   a call happens, not that a fallback exists.
+
+Step 4 makes the reference answer a closed form: the entrypoint availability
+is the product over reachable services, and the threshold of a service is the
+target divided by the product of the others. The benchmark computes this
+independently of the decision diagram. It also means this dataset does not
+exercise redundancy; the synthetic held-out family does.
+
+### Joint repair
+
+For every infeasible commitment, `minimum_cost_repair` is compared with a
+worksheet repair: split the error budget evenly over the reachable services
+and raise each service that exceeds its share to the next listed level. Both
+use the same levels and the same cost, the summed increase in percentage
+points. Small cases are also solved by trying every selection.
