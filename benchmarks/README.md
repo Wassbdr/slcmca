@@ -54,11 +54,17 @@ diagram, then one forward and one reverse pass solve the thresholds. Some
 graphs require exponentially many decision nodes. The checker refuses scopes
 too large to compile instead of substituting an approximation.
 
-## Timing on a second machine
+## Timing on other machines and runs
 
 The runtime table in [results.md](results.md) is from the Intel Xeon machine
 named in its header. The same 200-service CLI measurement, seven samples, run
 by the owner on an AMD Ryzen 5 5600H / WSL2: 175 ms median, 229 ms max.
+
+A fresh `make bench` run on 2026-11-30, on an Intel Xeon VM with the same CPU
+label as the header of results.md, measured 180.13 ms median and 185.92 ms max
+on the held-out graph (177.90 ms and 189.36 ms on the development graph). The
+committed table was kept. Runtimes vary with the machine and its load; the
+target is under 1 s for 200 services.
 
 ## Public call graphs
 

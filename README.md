@@ -116,7 +116,10 @@ A repair is called minimum cost only when that is proven. The 3 others are the b
 | --- | ---: | ---: |
 | Intel Xeon, held-out graph ([results](benchmarks/results.md)) | 141.00 ms | 282.17 ms |
 | Intel Xeon, development graph ([results](benchmarks/results.md)) | 141.32 ms | 281.72 ms |
+| Intel Xeon VM, held-out graph, fresh `make bench` run on 2026-11-30 ([protocol](benchmarks/README.md)) | 180.13 ms | 185.92 ms |
 | AMD Ryzen 5 5600H / WSL2 (measured by the owner, [protocol](benchmarks/README.md)) | 175 ms | 229 ms |
+
+Runtimes vary with the machine and its load: the two Intel Xeon rows are the same benchmark on the same kind of VM on different days. The target is under 1 s for 200 services, and every run above meets it.
 
 ## Limits and failure cases
 
