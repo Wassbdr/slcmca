@@ -264,7 +264,8 @@ class Explainer(Branded):
         note = self.caption("Make one service perfect: is that enough to reach the target", note)
         heading2 = sans("One service at 100%", 24, MUTED).move_to(
             heading, aligned_edge=LEFT)
-        self.play(FadeOut(VGroup(*rows)), FadeOut(heading), FadeIn(heading2), run_time=0.5)
+        self.play(FadeOut(VGroup(*rows)), FadeOut(heading), run_time=0.3)
+        self.play(FadeIn(heading2), run_time=0.3)
         tags = []
         for index, name in enumerate(alone):
             line = row(index * 0.8, name, f"{achievable(perfect(name))}%  short", MUTED, 17)
@@ -315,11 +316,7 @@ class Explainer(Branded):
         zone_label = mono(f"{zone.name}  {digits(zone.availability_pct)}%", 18, ACCENT).move_to(
             block_label)
         file2 = mono("examples/shop-zones.yaml", 22, MUTED).move_to(file, aligned_edge=LEFT)
-        self.play(FadeOut(gone), FadeOut(frozen), FadeIn(heading3), Transform(file, file2),
-                  *[FadeIn(v) for v in new_values.values()],
-                  boxes["payment"].animate.set_stroke(LINE, width=2.5),
-                  boxes["frontend"].animate.set_stroke(LINE, width=2.5),
-                  Transform(block, zone_box), Transform(block_label, zone_label), run_time=0.9)
+        self.play(FadeOut(gone), FadeOut(frozen), run_time=0.3)
 
         def bar(index: int, label: str, pct: float, color: str, word: str) -> VGroup:
             by = ptop - 1.5 - 1.75 * index
@@ -343,8 +340,13 @@ class Explainer(Branded):
             for i in range(2)
         ])
         goal_label = mono("target 99.9%", 18, INK).next_to(goal, DOWN, buff=0.1)
-        self.play(Create(goal), FadeIn(goal_label), FadeIn(free[:3]),
-                  GrowFromEdge(free[3], LEFT), run_time=0.9)
+        # The panel is rebuilt in one move, right after the old one is gone.
+        self.play(FadeIn(heading3), Create(goal), FadeIn(goal_label), FadeIn(free[:3]),
+                  GrowFromEdge(free[3], LEFT), Transform(file, file2),
+                  *[FadeIn(v) for v in new_values.values()],
+                  boxes["payment"].animate.set_stroke(LINE, width=2.5),
+                  boxes["frontend"].animate.set_stroke(LINE, width=2.5),
+                  Transform(block, zone_box), Transform(block_label, zone_label), run_time=0.9)
         self.wait(0.8)
         note = self.caption("A zone outage takes both down at once: the fallback is gone", note)
         down = [boxes["db-primary"], boxes["db-replica"]]

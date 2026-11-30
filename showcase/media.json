@@ -32,8 +32,8 @@
       "kind": "video",
       "width": 1920,
       "height": 1080,
-      "duration_s": 55.1,
-      "size_bytes": 3660689,
+      "duration_s": 54.6,
+      "size_bytes": 3637053,
       "caption": "How availability composes along call paths and where the exact thresholds come from."
     },
     {
@@ -42,7 +42,7 @@
       "width": 1280,
       "height": 720,
       "duration_s": 0,
-      "size_bytes": 254288,
+      "size_bytes": 254072,
       "caption": "Still frame of explainer.mp4."
     },
     {
