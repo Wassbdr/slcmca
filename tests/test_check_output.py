@@ -77,6 +77,15 @@ def test_sarif_has_encoded_source_path_and_actionable_repair(topology, monkeypat
     location = issue["locations"][0]["physicalLocation"]
     assert location["artifactLocation"]["uri"] == "shop%20graph.yaml"
     assert "improve web" in issue["message"]["text"]
+    assert issue["level"] == "error"
+
+
+def test_sarif_level_changes_severity_but_not_exit_code(topology):
+    run = CliRunner().invoke(
+        app, ["check", str(topology), "--format", "sarif", "--sarif-level", "warning"],
+    )
+    assert run.exit_code == 1
+    assert json.loads(run.stdout)["runs"][0]["results"][0]["level"] == "warning"
 
 
 def test_feasible_sarif_has_no_results(topology):

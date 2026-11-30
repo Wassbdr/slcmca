@@ -28,7 +28,7 @@ from slacheck.availability import (
     suggest_improvements,
 )
 from slacheck.check_input import load_check_input
-from slacheck.check_output import Finding, OutputFormat, sarif_report
+from slacheck.check_output import Finding, OutputFormat, SarifLevel, sarif_report
 from slacheck.graph.trace_import import TraceSource
 from slacheck.interop import ERRORS, TOTAL, RuleFormat, export_rules
 from slacheck.openslo import load_openslo_target
@@ -347,6 +347,9 @@ def check(
     ),
     slo_name: str | None = typer.Option(None, help="Select an SLO in an OpenSLO bundle."),
     output_format: OutputFormat = typer.Option(OutputFormat.text, "--format", help="Report type."),
+    sarif_level: SarifLevel = typer.Option(
+        SarifLevel.error, "--sarif-level",
+        help="Severity of SARIF results. The exit code does not change."),
     improvement_costs: Path | None = typer.Option(
         None, exists=True, dir_okay=False, help="YAML mapping of service to cost per point."
     ),
@@ -403,7 +406,7 @@ def check(
             _write_check_json(graph.entrypoint, result.feasible, [report])
         else:
             findings = [] if result.feasible else [_availability_finding(result, repairs)]
-            typer.echo(json.dumps(sarif_report(topology, findings), indent=2))
+            typer.echo(json.dumps(sarif_report(topology, findings, sarif_level), indent=2))
         if not result.feasible:
             raise typer.Exit(code=1)
         return
@@ -467,7 +470,7 @@ def check(
     if output_format is OutputFormat.json:
         _write_check_json(paper_graph.entrypoint, verdict.feasible, reports)
     elif output_format is OutputFormat.sarif:
-        typer.echo(json.dumps(sarif_report(topology, findings), indent=2))
+        typer.echo(json.dumps(sarif_report(topology, findings, sarif_level), indent=2))
     if not verdict.feasible:
         raise typer.Exit(code=1)
 

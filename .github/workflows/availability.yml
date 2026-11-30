@@ -32,6 +32,8 @@ jobs:
         with:
           topology: examples/shop-zones.yaml
           category: slacheck/shop-zones
+          # A deliberate example: annotate the pull request without failing code scanning.
+          level: warning
           upload-sarif: ${{ env.UPLOAD }}
       - name: The shared-zone example must stay infeasible
         env:
@@ -39,4 +41,4 @@ jobs:
           SARIF_FILE: ${{ steps.zones.outputs.sarif-file }}
         run: |
           test "$OUTCOME" = failure
-          jq -e '.runs[0].results[0].ruleId == "availability.infeasible"' "$SARIF_FILE"
+          jq -e '.runs[0].results[0] | .ruleId == "availability.infeasible" and .level == "warning"' "$SARIF_FILE"

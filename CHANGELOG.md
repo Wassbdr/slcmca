@@ -12,8 +12,9 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Add `slacheck export --format sloth|pyrra|openslo` to write one objective per
   service from a feasible topology.
 - Add a pull request workflow that uploads SARIF for the examples to GitHub
-  code scanning. The action gains `category` and `python-version` inputs, a
+  code scanning. The action gains `category`, `level` and `python-version` inputs, a
   `feasible` output and Marketplace branding.
+- Add `slacheck check --sarif-level error|warning|note`.
 - Add `make bench-extended`: public call graphs from Online Boutique,
   DeathStarBench, Train Ticket, Sock Shop and the Alibaba traces, a joint repair
   benchmark against a hand worksheet, and a common-cause case.

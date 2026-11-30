@@ -14,13 +14,21 @@ class OutputFormat(str, Enum):
     sarif = "sarif"
 
 
+class SarifLevel(str, Enum):
+    error = "error"
+    warning = "warning"
+    note = "note"
+
+
 @dataclass(frozen=True)
 class Finding:
     rule: str
     message: str
 
 
-def sarif_report(source: Path, findings: list[Finding]) -> dict:
+def sarif_report(
+    source: Path, findings: list[Finding], level: SarifLevel = SarifLevel.error,
+) -> dict:
     """Encode feasibility faults as SARIF 2.1.0 results."""
     path = source.resolve()
     try:
@@ -39,7 +47,7 @@ def sarif_report(source: Path, findings: list[Finding]) -> dict:
             "results": [{
                 "ruleId": finding.rule,
                 "ruleIndex": rules.index(finding.rule),
-                "level": "error",
+                "level": level.value,
                 "message": {"text": finding.message},
                 "locations": [{"physicalLocation": {
                     "artifactLocation": {"uri": uri},

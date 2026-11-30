@@ -49,3 +49,8 @@ steps:
 Give each topology its own `category`; uploads with the same category
 replace each other. Pull requests from forks cannot upload, so set
 `upload-sarif: "false"` for them as the workflow above does.
+
+An infeasible commitment is uploaded as an error, which fails the code scanning
+check as well as the job. `level: warning` (CLI: `--sarif-level warning`) keeps
+the annotation and the failing step but leaves the code scanning check green;
+the workflow above uses it for the example that is infeasible on purpose.

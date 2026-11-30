@@ -24,6 +24,10 @@ inputs:
     description: Upload findings to GitHub code scanning. Requires security-events write access.
     required: false
     default: "true"
+  level:
+    description: SARIF severity of an infeasible commitment (error, warning or note). The step still fails.
+    required: false
+    default: error
   category:
     description: Code scanning category. Use one per topology when a workflow checks several.
     required: false
@@ -58,8 +62,9 @@ runs:
         GRAPH: ${{ inputs.graph }}
         TARGET: ${{ inputs.slo }}
         SLO_NAME: ${{ inputs.slo-name }}
+        LEVEL: ${{ inputs.level }}
       run: |
-        args=(check --format sarif)
+        args=(check --format sarif --sarif-level "${LEVEL:-error}")
         if [[ -n "$GRAPH" ]]; then args+=(--graph "$GRAPH"); fi
         if [[ -n "$TARGET" ]]; then args+=(--slo "$TARGET"); fi
         if [[ -n "$SLO_NAME" ]]; then args+=(--slo-name "$SLO_NAME"); fi
