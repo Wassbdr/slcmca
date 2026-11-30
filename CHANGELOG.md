@@ -7,8 +7,13 @@ Versions follow [Semantic Versioning](https://semver.org/).
 - Model shared zones and other common causes with `common_causes` in the
   topology. The result stays exact, and the report shows the verdict the
   independent model would have given.
-- Add `slacheck check --joint-repair` and `slacheck.repair.minimum_cost_repair`:
-  the cheapest set of service changes that makes a target feasible.
+- Add `slacheck check --joint-repair` and `slacheck.repair.joint_repair`:
+  the cheapest set of service changes that makes a target feasible. When the
+  search stops at its limit, the repair is reported as the best found with a
+  lower bound and the gap, not as minimum cost.
+- Round percentages in text and SARIF output to four decimals: required values
+  round up, achievable values round down. `--precision N` prints more. JSON
+  keeps full precision.
 - Add `slacheck export --format sloth|pyrra|openslo` to write one objective per
   service from a feasible topology.
 - Add a pull request workflow that uploads SARIF for the examples to GitHub

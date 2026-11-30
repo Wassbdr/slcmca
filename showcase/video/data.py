@@ -83,5 +83,19 @@ def shop(target: float = 99.94):
 
 
 def digits(value: float) -> str:
-    """Format a percentage the way the CLI prints it."""
+    """A declared percentage, as written in the topology file."""
     return f"{value:.12g}"
+
+
+def required(value: float) -> str:
+    """A threshold the way the CLI prints it: four decimals, rounded up."""
+    from slacheck.check_output import at_least
+
+    return at_least(value)
+
+
+def achievable(value: float) -> str:
+    """A delivered availability the way the CLI prints it: four decimals, rounded down."""
+    from slacheck.check_output import at_most
+
+    return at_most(value)

@@ -1,10 +1,10 @@
-"""Minimum-cost set of service availability changes that makes a target feasible."""
+"""Least-cost set of service availability changes that makes a target feasible."""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from slacheck.availability import AvailabilityTopology, _compile, _percentage, check_availability
@@ -34,6 +34,12 @@ class Repair:
     target_pct: float
     evaluations: int
     optimal: bool = True
+    # No repair of this form costs less. Equal to cost when optimal is True.
+    lower_bound: float = -1.0
+
+    def __post_init__(self) -> None:
+        if self.lower_bound < 0:
+            object.__setattr__(self, "lower_bound", self.cost)
 
 
 def repair_options(
@@ -54,14 +60,14 @@ def repair_options(
     return options
 
 
-def minimum_cost_repair(
+def joint_repair(
     graph: DependencyGraph | AvailabilityTopology,
     target_pct: float,
     costs_per_point: Mapping[str, float] | None = None,
     levels_pct: Sequence[float] = LEVELS_PCT,
     search_limit: int = SEARCH_LIMIT,
 ) -> Repair | None:
-    """Cheapest joint change of service availabilities that meets the target.
+    """Joint change of service availabilities that meets the target at least cost.
 
     A repair either moves one service to its exact single-service threshold,
     or moves any number of services to levels from repair_options(). The cost
@@ -73,8 +79,9 @@ def minimum_cost_repair(
     topologies use branch and bound over the compiled failure function. When
     that finishes within search_limit evaluations the result is a proven
     optimum and optimal is True; otherwise the cheapest repair found so far is
-    returned with optimal False. Returns None when no repair of this form meets
-    the target, and an empty repair when the target is already met.
+    returned with optimal False and lower_bound set to a cost that no repair of
+    this form can beat. Returns None when no repair of this form meets the
+    target, and an empty repair when the target is already met.
     """
     topology = (
         graph if isinstance(graph, AvailabilityTopology)
@@ -118,7 +125,9 @@ def minimum_cost_repair(
     if start <= budget:
         return Repair([], 0.0, 100 - 100 * start, target_pct, 1)
 
-    def result(picked: Sequence[int], evaluations: int, optimal: bool) -> Repair:
+    def result(
+        picked: Sequence[int], evaluations: int, optimal: bool, floor: float = -1.0,
+    ) -> Repair:
         after = list(model.downtime)
         for i, k in enumerate(picked):
             after[i] = menu[i][k][0]
@@ -130,13 +139,17 @@ def minimum_cost_repair(
         changes.sort(key=lambda change: change.service)
         return Repair(
             changes, math.fsum(change.cost for change in changes),
-            100 - 100 * model.failure(after), target_pct, evaluations, optimal,
+            100 - 100 * model.failure(after), target_pct, evaluations, optimal, floor,
         )
 
     def cheaper(first: Repair | None, second: Repair | None) -> Repair | None:
         if first is None or second is None:
             return first or second
-        return second if second.cost < first.cost and second.optimal else first
+        low, high = sorted((first, second), key=lambda repair: repair.cost)
+        if low.optimal and high.optimal:
+            return low
+        floor = min(first.lower_bound, second.lower_bound)
+        return replace(low, optimal=low.cost <= floor, lower_bound=min(floor, low.cost))
 
     # One service moved to its exact threshold.
     single: Repair | None = None
@@ -244,8 +257,10 @@ def minimum_cost_repair(
             search(position + 1, cost + extra)
         pick[i], downtime[i] = 0, menu[i][0][0]
 
+    root = min(bound(0, start - budget), best)
     search(0, 0.0)
-    return cheaper(single, result(best_pick, evaluations, not exhausted))
+    floor = root if exhausted else -1.0
+    return cheaper(single, result(best_pick, evaluations, not exhausted, floor))
 
 
 def _series_repair(

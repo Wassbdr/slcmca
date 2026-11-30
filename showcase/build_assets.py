@@ -15,7 +15,7 @@ from matplotlib.patches import FancyArrowPatch, FancyBboxPatch  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent / "video"))
 
-from data import LABELS, METHODS, Benchmark, benchmark, digits, shop  # noqa: E402
+from data import LABELS, METHODS, Benchmark, achievable, benchmark, digits, required, shop  # noqa: E402
 from theme import (  # noqa: E402
     ACCENT,
     BAD,
@@ -49,12 +49,13 @@ MEDIA = {
     "showcase/videos/demo.mp4": (9.0, "video",
                                  "A real CLI run: infeasible target, JSON and SARIF output, "
                                  "fix, pass."),
-    "showcase/videos/explainer.mp4": (33.0, "video",
+    "showcase/videos/explainer.mp4": (35.0, "video",
                                       "How availability composes along call paths and where the "
                                       "exact thresholds come from."),
-    "showcase/videos/results.mp4": (9.0, "video",
+    "showcase/videos/results.mp4": (25.0, "video",
                                     "Infeasible commitments found by slacheck, a hand worksheet, "
-                                    "Sloth, Pyrra and OpenSLO."),
+                                    "Sloth, Pyrra and OpenSLO, and what slacheck adds on the "
+                                    "public graphs."),
 }
 CAPTIONS = {
     "showcase/poster.png": "Poster with the headline benchmark result.",
@@ -135,9 +136,9 @@ def diagram() -> None:
     steps = [
         ("1  Compile the call graph", ["One decision diagram for the entrypoint.",
                                        "A shared service is one variable, counted once."], INK),
-        ("2  Evaluate it exactly", [f"achievable  {digits(check.achievable_pct)}%",
+        ("2  Evaluate it exactly", [f"achievable  {achievable(check.achievable_pct)}%",
                                     f"target      {TARGET}%   infeasible"], BAD),
-        ("3  Solve each service's threshold", [f"payment     {digits(payment)}%",
+        ("3  Solve each service's threshold", [f"payment     {required(payment)}%",
                                                "six others  not repairable alone"], OK),
         ("4  Report", ["text, JSON, SARIF for code scanning,",
                        "Sloth, Pyrra and OpenSLO objectives"], INK),

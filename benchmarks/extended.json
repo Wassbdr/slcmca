@@ -144,7 +144,8 @@
       "worse": 0,
       "worksheet_feasible": 34,
       "cheaper": 34,
-      "ratio": 5.005586608651969
+      "ratio": 5.005586608651969,
+      "largest_gap_pct": 4.361805619778481
     },
     {
       "dataset": "Applications",
@@ -156,7 +157,8 @@
       "worse": 0,
       "worksheet_feasible": 59,
       "cheaper": 59,
-      "ratio": 1.3230035756853171
+      "ratio": 1.3230035756853171,
+      "largest_gap_pct": null
     },
     {
       "dataset": "Alibaba traces",
@@ -168,7 +170,8 @@
       "worse": 0,
       "worksheet_feasible": 49,
       "cheaper": 49,
-      "ratio": 1.128205128204934
+      "ratio": 1.128205128204934,
+      "largest_gap_pct": null
     }
   ],
   "correlated": {

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import re
 import subprocess
 from dataclasses import dataclass, field
@@ -42,7 +43,10 @@ class Capture:
         ink = np.nonzero((np.abs(frames[-1].astype(int) - rgb(BG)).sum(axis=2) > 60).any(axis=0))[0]
         longest = max(len(self.rows[i].rstrip()) for i in used)
         self.char = (ink[-1] + 1 - PADDING) / longest
-        below = PADDING + int(self.pitch) + 6
+        typed = 1
+        while self.rows[typed].startswith(">"):
+            typed += 1
+        below = PADDING + int(self.pitch * typed) + 6
         background = np.array(rgb(BG), int)
         blank = [
             not (np.abs(frame[below:].astype(int) - background).sum(axis=2) > 60).any()
@@ -90,6 +94,7 @@ class Capture:
 
 
 Box = tuple[int, int, int, int]
+Rect = tuple[float, float, float, float]
 
 
 @dataclass
@@ -125,7 +130,11 @@ class Shot:
         assert self.capture is not None
         full = self.capture.home
         keys = [(0.0, None), *self.camera] if not self.camera or self.camera[0][0] > 0 else self.camera
-        rects = [(at, full if box is None else fit(box)) for at, box in keys]
+        cap = self.capture
+        rects = [
+            (at, full if box is None else fit(box, cap.rows, cap.char, cap.pitch))
+            for at, box in keys
+        ]
         for (t0, a), (t1, b) in zip(rects, rects[1:], strict=False):
             if t <= t1:
                 span = min(1.2, t1 - t0)
@@ -134,14 +143,27 @@ class Shot:
         return rects[-1][1]
 
 
-def fit(box: Box, margin: int = 70) -> tuple[float, float, float, float]:
-    """Smallest 16:9 rectangle inside the frame that contains the padded box, zoom capped at 1.75x."""
-    x0, y0, x1, y1 = box[0] - margin, box[1] - margin, box[2] + margin, box[3] + margin
-    width = min(max(x1 - x0, (y1 - y0) * 16 / 9, SRC_W / 1.75), SRC_W)
-    height = width * 9 / 16
-    left = min(max(0.0, (x0 + x1) / 2 - width / 2), SRC_W - width)
-    top = min(max(0.0, (y0 + y1) / 2 - height * 0.4), SRC_H - height)
-    return (left, top, left + width, top + height)
+def fit(box: Box, rows: list[str], char: float, pitch: float, margin: int = 70) -> Rect:
+    """16:9 view of the padded box that never cuts a line.
+
+    The view starts at the left edge on a row boundary and is widened until
+    every row it shows fits to its last character. Zoom is capped at 1.75x.
+    """
+    y0, y1 = box[1] - margin, box[3] + margin
+    width = min(max(box[2] + margin, (y1 - y0) * 16 / 9, SRC_W / 1.75), float(SRC_W))
+    while True:
+        height = width * 9 / 16
+        top = min(max(0.0, (y0 + y1) / 2 - height * 0.4), SRC_H - height)
+        first = max(0, round((top - PADDING) / pitch))
+        top = max(0.0, min(PADDING + first * pitch - PADDING / 2, SRC_H - height))
+        if top > 0:
+            first = max(first, math.ceil((top - PADDING) / pitch))
+        last = min(len(rows), math.ceil((top + height - PADDING) / pitch))
+        longest = max((len(row.rstrip()) for row in rows[first:last]), default=0)
+        needed = min(float(SRC_W), PADDING + char * longest + margin)
+        if needed <= width:
+            return (0.0, top, width, top + height)
+        width = needed
 
 
 def caption_layer(text: str, size: tuple[int, int]) -> Image.Image:
@@ -235,6 +257,15 @@ def render_shot_frame(shot: Shot, t: float, size: tuple[int, int], cache: dict) 
     draw = ImageDraw.Draw(image, "RGBA")
     for box, alpha in glow:
         draw.rounded_rectangle(box, radius=12, outline=(*rgb(ACCENT), int(255 * alpha)), width=4)
+    # Blank the rows that the view only shows in part, so no line is cut in half.
+    pitch = shot.capture.pitch
+    top, bottom = view[1], view[3]
+    first = PADDING + math.ceil((top - PADDING) / pitch - 0.05) * pitch
+    last = PADDING + math.floor((bottom - PADDING) / pitch + 0.05) * pitch
+    if top > PADDING and first > top:
+        draw.rectangle((0, top, SRC_W, first), fill=rgb(BG))
+    if last < bottom < SRC_H - PADDING:
+        draw.rectangle((0, last, SRC_W, bottom), fill=rgb(BG))
     image = image.resize(size, Image.LANCZOS, box=view)
     if captions:
         image.paste(Image.new("RGB", size, rgb(BG)), (0, 0),
@@ -263,10 +294,13 @@ def frames(shots: list[Shot], size: tuple[int, int], fps: int, fade: float = 0.4
         active = [i for i, s in enumerate(starts) if s <= t < s + shots[i].duration]
         image = render_shot_frame(shots[active[0]], t - starts[active[0]], size, caches[active[0]])
         if len(active) > 1:
-            other = render_shot_frame(
-                shots[active[1]], t - starts[active[1]], size, caches[active[1]],
-            )
-            image = Image.blend(image, other, ease((t - starts[active[1]]) / fade))
+            # Dip through the background: two terminals are never drawn over each other.
+            k = (t - starts[active[1]]) / fade
+            if k >= 0.5:
+                image = render_shot_frame(
+                    shots[active[1]], t - starts[active[1]], size, caches[active[1]],
+                )
+            image = Image.blend(image, Image.new("RGB", size, rgb(BG)), ease(1 - abs(2 * k - 1)))
         else:
             image = image.copy()
         if n < fps * 0.4:

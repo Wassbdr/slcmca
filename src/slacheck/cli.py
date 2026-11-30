@@ -28,11 +28,20 @@ from slacheck.availability import (
     suggest_improvements,
 )
 from slacheck.check_input import load_check_input
-from slacheck.check_output import Finding, OutputFormat, SarifLevel, sarif_report
+from slacheck.check_output import (
+    PRECISION,
+    Finding,
+    OutputFormat,
+    SarifLevel,
+    at_least,
+    at_most,
+    increase,
+    sarif_report,
+)
 from slacheck.graph.trace_import import TraceSource
 from slacheck.interop import ERRORS, TOTAL, RuleFormat, export_rules
 from slacheck.openslo import load_openslo_target
-from slacheck.repair import Repair, apply_repair, minimum_cost_repair
+from slacheck.repair import Repair, apply_repair, joint_repair
 
 if TYPE_CHECKING:
     from slacheck.models import SloValues, Verdict
@@ -350,11 +359,15 @@ def check(
     sarif_level: SarifLevel = typer.Option(
         SarifLevel.error, "--sarif-level",
         help="Severity of SARIF results. The exit code does not change."),
+    precision: int = typer.Option(
+        PRECISION, "--precision", min=0, max=12,
+        help="Decimals of a percentage in text and SARIF. Requirements round up, "
+             "achievable values round down. JSON is never rounded."),
     improvement_costs: Path | None = typer.Option(
         None, exists=True, dir_okay=False, help="YAML mapping of service to cost per point."
     ),
-    joint_repair: bool = typer.Option(
-        False, "--joint-repair", help="Also report the cheapest repair across several services."
+    want_joint: bool = typer.Option(
+        False, "--joint-repair", help="Also report a least-cost repair across several services."
     ),
 ) -> None:
     """Check a declared topology, or an OpenSLO availability target with --graph.
@@ -371,7 +384,7 @@ def check(
     exact = not both and method in (None, "exact")
     if improvement_costs is not None and not exact:
         raise typer.BadParameter("--improvement-costs requires the exact method.")
-    if joint_repair and not exact:
+    if want_joint and not exact:
         raise typer.BadParameter("--joint-repair requires the exact method.")
     if exact:
         if max_latency_ms is not None or max_cost_eur_h is not None:
@@ -388,24 +401,27 @@ def check(
             costs = _read_improvement_costs(improvement_costs)
             repairs = suggest_improvements(graph, result, costs)
             joint = (
-                minimum_cost_repair(graph, goal_pct, costs)
-                if joint_repair and not result.feasible else None
+                joint_repair(graph, goal_pct, costs)
+                if want_joint and not result.feasible else None
             )
         except (ValueError, OSError, yaml.YAMLError) as exc:
             raise typer.BadParameter(str(exc)) from exc
         if output_format is OutputFormat.text:
-            _render_independent_check(result, repairs)
-            if joint_repair and not result.feasible:
-                _render_joint_repair(joint)
+            _render_independent_check(result, repairs, precision)
+            if want_joint and not result.feasible:
+                _render_joint_repair(joint, precision)
         elif output_format is OutputFormat.json:
             report = {"model": "independent", **asdict(result), "improvements": [
                 asdict(repair) for repair in repairs
             ]}
-            if joint_repair:
+            if want_joint:
                 report["joint_repair"] = None if joint is None else asdict(joint)
             _write_check_json(graph.entrypoint, result.feasible, [report])
         else:
-            findings = [] if result.feasible else [_availability_finding(result, repairs)]
+            findings = (
+                [] if result.feasible
+                else [_availability_finding(result, repairs, precision)]
+            )
             typer.echo(json.dumps(sarif_report(topology, findings, sarif_level), indent=2))
         if not result.feasible:
             raise typer.Exit(code=1)
@@ -498,15 +514,18 @@ def _write_check_json(entrypoint: str, feasible: bool, reports: list[dict]) -> N
 
 
 def _availability_finding(
-    result: AvailabilityCheck, repairs: list[ServiceImprovement],
+    result: AvailabilityCheck, repairs: list[ServiceImprovement], precision: int = PRECISION,
 ) -> Finding:
     message = (
         f"Target {result.target_pct:.12g}% exceeds achievable availability "
-        f"{result.achievable_pct:.12g}%."
+        f"{at_most(result.achievable_pct, precision)}%."
     )
     if repairs:
         first = repairs[0]
-        message += f" Top-ranked repair: improve {first.service} to {first.required_pct:.12g}%."
+        message += (
+            f" Top-ranked repair: improve {first.service} to "
+            f"{at_least(first.required_pct, precision)}%."
+        )
     else:
         message += " No single-service improvement can meet this target."
     return Finding("availability.infeasible", message)
@@ -517,51 +536,70 @@ def _meets(achievable_pct: float, target_pct: float) -> bool:
     return (100 - achievable_pct) / 100 <= budget + 8 * math.ulp(budget)
 
 
-def _render_joint_repair(repair: Repair | None) -> None:
+def _render_joint_repair(repair: Repair | None, precision: int = PRECISION) -> None:
     if repair is None:
         typer.echo("No joint repair from the listed levels can meet this target.")
         return
-    proof = "minimum total increase" if repair.optimal else "search limit reached, not proven"
-    typer.echo(f"Joint repair ({proof}):")
+    if repair.optimal:
+        typer.echo("Joint repair (minimum total cost):")
+    else:
+        gap = 100 * (repair.cost - repair.lower_bound) / repair.cost
+        typer.echo(
+            f"Joint repair (best found, not proven minimal; any repair costs at least "
+            f"{repair.lower_bound:.4g}, gap {gap:.1f}%):"
+        )
     for change in repair.changes:
         typer.echo(
             f"  {change.service}: {change.current_pct:.12g}% -> "
-            f"{change.required_pct:.12g}% (+{change.increase_pp:.10g} points)"
+            f"{at_least(change.required_pct, precision)}% "
+            f"(+{increase(change.current_pct, change.required_pct, precision)} points)"
         )
-    typer.echo(f"  cost {repair.cost:.10g}; achievable {repair.achievable_pct:.12g}%")
+    typer.echo(
+        f"  cost {repair.cost:.4g}; achievable {at_most(repair.achievable_pct, precision)}%"
+    )
 
 
-def _render_independent_check(result: AvailabilityCheck, repairs: list[ServiceImprovement]) -> None:
+def _render_independent_check(
+    result: AvailabilityCheck, repairs: list[ServiceImprovement], precision: int = PRECISION,
+) -> None:
     if result.independent_achievable_pct is None:
-        typer.echo("Model: independent service states; declared availabilities without margins.")
+        typer.echo("Model: independent service states, no margins.")
     else:
-        typer.echo("Model: service states share declared common causes; no margins.")
+        typer.echo("Model: declared common causes, no margins.")
     typer.echo(f"Target: {result.target_pct:.12g}%")
-    typer.echo(f"Achievable: {result.achievable_pct:.12g}%")
+    typer.echo(f"Achievable: {at_most(result.achievable_pct, precision)}%")
     if result.independent_achievable_pct is not None:
         ignored = result.independent_achievable_pct
         verdict = "feasible" if _meets(ignored, result.target_pct) else "infeasible"
-        typer.echo(f"Ignoring common causes: {ignored:.12g}% ({verdict})")
-    typer.echo("Minimum availability with all other services unchanged:")
+        typer.echo(f"Ignoring common causes: {at_most(ignored, precision)}% ({verdict})")
+    typer.echo("Minimum availability, other services unchanged:")
     for name, threshold in result.thresholds_pct.items():
-        value = "not repairable alone" if threshold is None else f"{threshold:.12g}%"
+        value = (
+            "not repairable alone" if threshold is None
+            else f"{at_least(threshold, precision)}%"
+        )
         typer.echo(f"  {name}: {value}")
     if result.cause_thresholds_pct:
-        typer.echo("Minimum availability of each common cause, all else unchanged:")
+        typer.echo("Minimum availability of each common cause:")
         for name, threshold in result.cause_thresholds_pct.items():
-            value = "not repairable alone" if threshold is None else f"{threshold:.12g}%"
+            value = (
+                "not repairable alone" if threshold is None
+                else f"{at_least(threshold, precision)}%"
+            )
             typer.echo(f"  {name}: {value}")
     typer.echo("Feasible" if result.feasible else "Infeasible")
     if repairs:
         priced = repairs[0].estimated_cost is not None
-        ranking = "estimated cost" if priced else "smallest availability increase"
-        typer.echo(f"Single-service repairs, ranked by {ranking}:")
+        ranking = "estimated cost" if priced else "smallest increase"
+        typer.echo(f"Single-service repairs, by {ranking}:")
         for i, repair in enumerate(repairs, 1):
             estimate = repair.estimated_cost
-            price = f"; cost {estimate:.12g}" if estimate is not None else ""
+            price = f"; cost {estimate:.4g}" if estimate is not None else ""
             typer.echo(
                 f"  {i}. {repair.service}: {repair.current_pct:.12g}% -> "
-                f"{repair.required_pct:.12g}% (+{repair.increase_pp:.12g} points{price})"
+                f"{at_least(repair.required_pct, precision)}% "
+                f"(+{increase(repair.current_pct, repair.required_pct, precision)} points"
+                f"{price})"
             )
     elif not result.feasible:
         typer.echo("No single-service improvement can meet this target.")
@@ -574,7 +612,7 @@ def export(
     output: Path = typer.Option(..., "--output", file_okay=False, help="Directory to write."),
     slo: float | None = typer.Option(None, "--slo", help="Target availability (%)."),
     repair: bool = typer.Option(
-        False, "--repair", help="Apply the cheapest joint repair when the target is infeasible."
+        False, "--repair", help="Apply the joint repair when the target is infeasible."
     ),
     total_query: str = typer.Option(TOTAL, help="Request counter; {service} is replaced."),
     error_query: str = typer.Option(ERRORS, help="Error counter; {service} is replaced."),
@@ -593,20 +631,20 @@ def export(
             raise ValueError("Pass --slo or set global_target.availability_pct.")
         result = check_availability(graph, goal_pct)
         if not result.feasible and repair:
-            fix = minimum_cost_repair(graph, goal_pct)
+            fix = joint_repair(graph, goal_pct)
             if fix is None:
                 raise ValueError("no joint repair from the listed levels meets this target.")
             for change in fix.changes:
                 typer.echo(
                     f"repair: {change.service} {change.current_pct:.12g}% -> "
-                    f"{change.required_pct:.12g}%", err=True,
+                    f"{at_least(change.required_pct)}%", err=True,
                 )
             graph = apply_repair(graph, fix)
             result = check_availability(graph, goal_pct)
         if not result.feasible:
             typer.echo(
                 f"Target {result.target_pct:.12g}% exceeds achievable availability "
-                f"{result.achievable_pct:.12g}%. Nothing written; pass --repair or fix the "
+                f"{at_most(result.achievable_pct)}%. Nothing written; pass --repair or fix the "
                 "topology.", err=True,
             )
             raise typer.Exit(code=1)

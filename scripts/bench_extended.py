@@ -26,12 +26,13 @@ from scripts.bench import (
 )
 
 from slacheck.availability import AvailabilityTopology, CommonCause, check_availability
+from slacheck.check_output import at_most
 from slacheck.models import Component, DependencyEdge, DependencyGraph, SloValues
 from slacheck.repair import (
     LEVELS_PCT,
     SEARCH_LIMIT,
     apply_repair,
-    minimum_cost_repair,
+    joint_repair,
     repair_options,
 )
 
@@ -136,9 +137,10 @@ def enumerate_repair(case: Case) -> float | None:
 def repair_rows(name: str, group: list[Case]) -> dict:
     solved = proven = optimal = enumerated = sheet_feasible = cheaper = worse = 0
     ratios = []
+    gaps = []
     for case in group:
         plan = topology(case)
-        repair = minimum_cost_repair(plan, case.target)
+        repair = joint_repair(plan, case.target)
         sheet_cost, sheet_ok = worksheet_repair(case)
         sheet_feasible += sheet_ok
         if repair is None:
@@ -146,6 +148,8 @@ def repair_rows(name: str, group: list[Case]) -> dict:
         assert check_availability(apply_repair(plan, repair), case.target).feasible
         solved += 1
         proven += repair.optimal
+        if not repair.optimal:
+            gaps.append(100 * (repair.cost - repair.lower_bound) / repair.cost)
         reference = enumerate_repair(case)
         if reference is not None and repair.optimal:
             enumerated += 1
@@ -159,6 +163,7 @@ def repair_rows(name: str, group: list[Case]) -> dict:
         "optimal": optimal, "proven": proven, "worse": worse,
         "worksheet_feasible": sheet_feasible, "cheaper": cheaper,
         "ratio": statistics.median(ratios) if ratios else None,
+        "largest_gap_pct": max(gaps) if gaps else None,
     }
 
 
@@ -254,24 +259,30 @@ def main() -> None:
         f"any number of services to levels in {', '.join(f'{x:g}%' for x in LEVELS_PCT)}.",
         "The solver minimises the summed increase in percentage points. The worksheet",
         "splits the error budget evenly and rounds each short service up to a listed level.",
-        "Proven optimal: the dynamic programme applied, or the branch and bound finished",
-        f"within {SEARCH_LIMIT} evaluations. Otherwise the row counts the cheapest repair",
-        "found within that limit. Equal to",
+        "Proven minimal: the dynamic programme applied, or the branch and bound finished",
+        f"within {SEARCH_LIMIT} evaluations. Otherwise the repair is the best found within",
+        "that limit, and the gap is (cost - lower bound) / cost, where no repair from the",
+        "menu costs less than the lower bound. Equal to",
         "enumeration: solver cost equals the cheapest selection found by trying every one,",
         f"on the cases with at most {ENUMERATION_LIMIT} selections.",
         "",
-        "| Dataset | Infeasible | Solver repairs | Proven optimal | Equal to enumeration | "
-        "Worksheet repairs that work | Solver cheaper | Solver dearer | "
+        "| Dataset | Infeasible | Solver repairs | Proven minimal | Best found, largest gap | "
+        "Equal to enumeration | Worksheet repairs that work | Solver cheaper | Solver dearer | "
         "Median worksheet cost / solver cost |",
-        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+        "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
     for name, group in groups.items():
         row = repair_rows(name, group)
         report["repair"].append(row)
         ratio = "n/a" if row["ratio"] is None else f"{row['ratio']:.2f}"
+        unproven = (
+            "0" if row["largest_gap_pct"] is None
+            else f"{row['solved'] - row['proven']}, gap up to {row['largest_gap_pct']:.1f}%"
+        )
         lines.append(
             f"| {name} | {row['cases']} | {row['solved']}/{row['cases']} | "
-            f"{row['proven']}/{row['solved']} | {row['optimal']}/{row['enumerated']} | "
+            f"{row['proven']}/{row['solved']} | {unproven} | "
+            f"{row['optimal']}/{row['enumerated']} | "
             f"{row['worksheet_feasible']}/{row['cases']} | "
             f"{row['cheaper']}/{row['worksheet_feasible']} | "
             f"{row['worse']}/{row['worksheet_feasible']} | {ratio} |"
@@ -289,14 +300,18 @@ def main() -> None:
         "",
         "| Model | Achievable | Verdict |",
         "| --- | ---: | --- |",
-        f"| Independent service states | {case['independent']:.10f}% | feasible |",
-        f"| Shared zone | {case['common_cause']:.10f}% | "
+        f"| Independent service states | {at_most(case['independent'])}% | feasible |",
+        f"| Shared zone | {at_most(case['common_cause'])}% | "
         f"{'feasible' if case['feasible'] else 'infeasible'} |",
-        f"| Enumeration of the 16 states | {case['enumerated']:.10f}% | "
+        f"| Enumeration of the 16 states | {at_most(case['enumerated'])}% | "
         f"{'feasible' if case['enumerated'] >= case['target'] else 'infeasible'} |",
+        "",
+        "Percentages are rounded down to four decimals; `extended.json` keeps every digit.",
+        "The shared-zone value and the enumeration differ by less than 1e-9 points.",
         "",
     ]
     assert case["independent"] >= case["target"] > case["common_cause"]
+    assert abs(case["common_cause"] - case["enumerated"]) < 1e-9
     Path("benchmarks/extended.md").write_text("\n".join(lines))
     Path("benchmarks/extended.json").write_text(json.dumps(report, indent=2) + "\n")
     print("\n".join(lines))

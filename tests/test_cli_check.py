@@ -30,7 +30,7 @@ def test_shop_example_passes_a_reachable_target():
 def test_shop_example_defaults_to_exact_availability():
     r = runner.invoke(app, ["check", str(REPO / "examples" / "shop.yaml"), "--slo", "99.9"])
     assert r.exit_code == 0
-    assert "Achievable: 99.9150209983%" in r.output
+    assert "Achievable: 99.915%" in r.output
     assert "Feasible" in r.output
 
 

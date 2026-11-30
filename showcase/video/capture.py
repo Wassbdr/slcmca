@@ -23,7 +23,7 @@ PROMPT = (
 @dataclass
 class Scene:
     name: str
-    command: str
+    command: str  # "\\\n" continues the command on a second line
     wait: str
     setup: list[str] = field(default_factory=list)
     settle: str = "1.5s"
@@ -33,23 +33,23 @@ SCENES = [
     Scene("infeasible", "slacheck check examples/shop.yaml --slo 99.94", "Single-service repairs"),
     Scene(
         "json",
-        "slacheck check examples/shop.yaml --slo 99.94 --format json | jq '.checks[0].improvements'",
+        "slacheck check examples/shop.yaml --slo 99.94 --format json \\\n  | jq '.checks[0].improvements'",
         "estimated_cost",
     ),
     Scene(
         "sarif",
-        "slacheck check examples/shop.yaml --slo 99.94 --format sarif > slacheck.sarif",
+        "slacheck check examples/shop.yaml --slo 99.94 --format sarif \\\n  > slacheck.sarif",
         "exit 1",
     ),
     Scene(
         "sarif-read",
-        "jq -r '.runs[0].results[0] | .ruleId, .level, .message.text' slacheck.sarif | fold -sw 80",
-        "improve payment",
+        "jq -r '.runs[0].results[0] | .ruleId, .level, .message.text' \\\n  slacheck.sarif | fold -sw 60",
+        "improve payment to",
         setup=["slacheck check examples/shop.yaml --slo 99.94 --format sarif > slacheck.sarif; true"],
     ),
     Scene(
         "apply",
-        "sed -i 's/pct: 99.95,/pct: 99.975,/' examples/shop.yaml && git diff -U0 | tail -2",
+        "sed -i 's/pct: 99.95,/pct: 99.975,/' examples/shop.yaml \\\n  && git diff -U0 | tail -2 | tr -s ' '",
         "99.975",
     ),
     Scene(
@@ -86,7 +86,8 @@ def tape(scene: Scene) -> str:
         "Sleep 1s",
         "Show",
         "Sleep 500ms",
-        f"Type `{scene.command}`",
+        # Long commands are typed over two lines so the capture stays narrow.
+        *"\nEnter\n".join(f"Type `{part}`" for part in scene.command.split("\n")).split("\n"),
         "Sleep 300ms",
         "Enter",
         f"Wait+Screen@20s /{scene.wait}/",

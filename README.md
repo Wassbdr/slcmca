@@ -23,7 +23,7 @@ python -m venv .venv && .venv/bin/python -m pip install .
 .venv/bin/slacheck check examples/shop.yaml --slo 99.94
 ```
 
-The last command prints `Achievable: 99.9150209983%`, the verdict `Infeasible`, the repair `payment: 99.95% -> 99.9749877465%`, and exits 1.
+The last command prints `Achievable: 99.915%`, the verdict `Infeasible`, the repair `payment: 99.95% -> 99.975% (+0.025 points)`, and exits 1. Text and SARIF round to four decimals, required values up and achievable values down; `--precision 10` prints more and `--format json` is never rounded.
 
 ## How it works
 
@@ -35,8 +35,8 @@ A topology file lists services with their measured availability and the calls be
 
 Three additions build on the same diagram:
 
-- **Shared zones.** Declare `common_causes` and a zone becomes one more variable that takes all its members down. `examples/shop-zones.yaml` passes 99.9% when its two databases are treated as independent (99.9149220825%) and fails once they share a zone (99.8650394953%). See [shared zones](docs/correlated.md).
-- **Joint repair.** `--joint-repair` finds the cheapest set of service changes when no single service can fix the target. See [joint repair](docs/repair.md).
+- **Shared zones.** Declare `common_causes` and a zone becomes one more variable that takes all its members down. `examples/shop-zones.yaml` passes 99.9% when its two databases are treated as independent (99.9149%) and fails once they share a zone (99.865%). See [shared zones](docs/correlated.md).
+- **Joint repair.** `--joint-repair` finds the cheapest set of service changes when no single service can fix the target, and says whether that minimum is proven or only the best found with its gap. See [joint repair](docs/repair.md).
 - **Export.** `slacheck export` writes Sloth, Pyrra or OpenSLO objectives from a topology that passes. See [interop](docs/interop.md).
 
 ## Use it on your own data
@@ -49,7 +49,7 @@ Command line:
 slacheck check topology.yaml --slo 99.95                  # text; exit 0 feasible, 1 infeasible, 2 invalid input
 slacheck check topology.yaml --format json                # for scripts
 slacheck check topology.yaml --format sarif               # for code scanning
-slacheck check topology.yaml --slo 99.97 --joint-repair   # cheapest repair across services
+slacheck check topology.yaml --slo 99.97 --joint-repair   # least-cost repair across services
 slacheck export topology.yaml --format sloth --output slo/
 ```
 
@@ -100,13 +100,15 @@ Sloth, Pyrra and oslo accept the reference manifests. They validate objectives o
 
 **Joint repair against a hand worksheet, `make bench-extended`.** The worksheet splits the error budget evenly and rounds each short service up to a listed level. Both always produce a working repair; the solver's is cheaper in every case.
 
-| Dataset | Infeasible | Solver cheaper | Proven optimal | Median worksheet cost / solver cost |
-| --- | ---: | ---: | ---: | ---: |
-| Synthetic | 34 | 34/34 | 31/34 | 5.01 |
-| Applications | 59 | 59/59 | 59/59 | 1.32 |
-| Alibaba traces | 49 | 49/49 | 49/49 | 1.13 |
+| Dataset | Infeasible | Solver cheaper | Proven minimal | Best found, largest gap | Median worksheet cost / solver cost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Synthetic | 34 | 34/34 | 31/34 | 3, gap up to 4.4% | 5.01 |
+| Applications | 59 | 59/59 | 59/59 | 0 | 1.32 |
+| Alibaba traces | 49 | 49/49 | 49/49 | 0 | 1.13 |
 
-**Common cause, `make bench-extended`.** An API in front of two redundant databases at 99.9% each, both in one zone at 99.95%, target 99.95%: the independent model reports 99.9899000100% and feasible; the shared-zone model and an enumeration of the 16 states both give 99.9399799900% and infeasible.
+A repair is called minimum cost only when that is proven. The 3 others are the best found within the search limit; the gap is (cost - lower bound) / cost.
+
+**Common cause, `make bench-extended`.** An API in front of two redundant databases at 99.9% each, both in one zone at 99.95%, target 99.95%: the independent model reports 99.9899% and feasible; the shared-zone model and an enumeration of the 16 states both give 99.9399% and infeasible.
 
 **Runtime.** CLI on 200 services, seven samples per graph, process start and YAML reading included.
 
@@ -121,7 +123,7 @@ Sloth, Pyrra and oslo accept the reference manifests. They validate objectives o
 - The result is exact for the declared model only. Services fail independently unless a common cause is declared, and a declared cause takes every member down together. Partial correlation is not modelled.
 - Trace sampling can omit calls. An imported graph treats every observed call as required and never infers redundancy; check it before trusting a verdict.
 - Availabilities are inputs. A measurement taken over a short window makes the verdict as uncertain as the measurement.
-- Joint repair chooses from a fixed list of levels plus the exact single-service thresholds. On 3 of the 34 synthetic cases the search stopped at its limit of 200000 evaluations and reported its best repair as not proven optimal.
+- Joint repair chooses from a fixed list of levels plus the exact single-service thresholds. On 3 of the 34 synthetic cases the search stopped at its limit of 200000 evaluations. Those repairs are reported as best found, with a lower bound on the cost of any repair; the gap is at most 4.4%.
 - The exact checker rejects call graphs with cycles and scopes that exceed its decision diagram limits. Split commitments by entrypoint when that happens.
 - The Alibaba graphs are derived from one trace file per release and are not redistributed here; `make bench-data` downloads them (385 MB).
 - `--method v2` is the conservative composition from the paper, kept for reproduction. It raised 16 false positives on the public graphs and missed 5 held-out commitments.

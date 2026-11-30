@@ -115,7 +115,7 @@ exercise redundancy; the synthetic held-out family does.
 
 ### Joint repair
 
-For every infeasible commitment, `minimum_cost_repair` is compared with a
+For every infeasible commitment, `joint_repair` is compared with a
 worksheet repair: split the error budget evenly over the reachable services
 and raise each service that exceeds its share to the next listed level. Both
 use the same levels and the same cost, the summed increase in percentage

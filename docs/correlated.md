@@ -22,8 +22,8 @@ slacheck check examples/shop-zones.yaml
 
 ```text
 Target: 99.9%
-Achievable: 99.8650394953%
-Ignoring common causes: 99.9149220825% (feasible)
+Achievable: 99.865%
+Ignoring common causes: 99.9149% (feasible)
 ```
 
 The same seven availabilities pass at 99.9% when the two databases are

@@ -16,7 +16,7 @@ from slacheck.availability import AvailabilityTopology, CommonCause, check_avail
 from slacheck.check_input import load_check_input
 from slacheck.cli import app
 from slacheck.interop import RuleFormat, export_rules
-from slacheck.repair import apply_repair, minimum_cost_repair, repair_options
+from slacheck.repair import apply_repair, joint_repair, repair_options
 
 REPO = Path(__file__).resolve().parents[1]
 SHOP = REPO / "examples" / "shop.yaml"
@@ -64,7 +64,7 @@ def test_joint_repair_matches_exhaustive_search(series):
     for _ in range(40):
         topology = random_topology(rng, series)
         target = rng.choice((99.5, 99.9, 99.95, 99.99))
-        repair = minimum_cost_repair(topology, target)
+        repair = joint_repair(topology, target)
         reference = brute_force(topology, target)
         if check_availability(topology, target).feasible:
             assert repair is not None and not repair.changes
@@ -81,22 +81,22 @@ def test_joint_repair_matches_exhaustive_search(series):
 
 def test_joint_repair_on_shop_needs_three_services():
     topology, _ = load_check_input(SHOP)
-    repair = minimum_cost_repair(topology, 99.97)
+    repair = joint_repair(topology, 99.97)
     assert repair is not None
     assert [(c.service, c.required_pct) for c in repair.changes] == [
         ("cart", 99.995), ("catalog", 99.995), ("payment", 99.995),
     ]
-    assert minimum_cost_repair(topology, 99.999) is None
+    assert joint_repair(topology, 99.999) is None
 
 
 def test_joint_repair_respects_costs():
     topology = AvailabilityTopology(
         "a", {"a": 99.9, "b": 99.9}, [("a", "b", "conjunctive")],
     )
-    cheap_b = minimum_cost_repair(topology, 99.85, {"a": 5.0, "b": 1.0})
+    cheap_b = joint_repair(topology, 99.85, {"a": 5.0, "b": 1.0})
     assert cheap_b is not None and [c.service for c in cheap_b.changes] == ["b"]
     with pytest.raises(ValueError, match="improvement cost"):
-        minimum_cost_repair(topology, 99.85, {"a": 1.0})
+        joint_repair(topology, 99.85, {"a": 1.0})
 
 
 def test_common_cause_matches_state_enumeration():
@@ -146,8 +146,8 @@ def test_service_cannot_exceed_its_common_cause():
 def test_cli_reports_wrong_independent_verdict_and_joint_repair():
     text = runner.invoke(app, ["check", str(ZONES)])
     assert text.exit_code == 1
-    assert "Achievable: 99.8650394953%" in text.output
-    assert "Ignoring common causes: 99.9149220825% (feasible)" in text.output
+    assert "Achievable: 99.865%" in text.output
+    assert "Ignoring common causes: 99.9149% (feasible)" in text.output
     report = runner.invoke(app, ["check", str(SHOP), "--slo", "99.97", "--joint-repair",
                                  "--format", "json"])
     joint = json.loads(report.output)["checks"][0]["joint_repair"]
@@ -204,3 +204,23 @@ def test_export_rejects_colliding_file_names():
     )
     with pytest.raises(ValueError, match="rename"):
         export_rules(topology, check_availability(topology, 99.0), RuleFormat.sloth)
+
+
+def test_search_limit_reports_best_found_with_a_lower_bound():
+    rng = random.Random(7)
+    availability = {"api": 99.99}
+    edges = []
+    for i in range(6):
+        availability[f"mid{i}"] = rng.choice([99.5, 99.9, 99.95])
+        edges.append(("api", f"mid{i}", "conjunctive"))
+        for side in "ab":
+            availability[f"store{i}{side}"] = rng.choice([99.0, 99.5, 99.9])
+            edges.append((f"mid{i}", f"store{i}{side}", "disjunctive"))
+    topology = AvailabilityTopology("api", availability, edges)
+    target = 99.9
+    proven = joint_repair(topology, target)
+    limited = joint_repair(topology, target, search_limit=20)
+    assert proven is not None and proven.optimal and proven.lower_bound == proven.cost
+    assert limited is not None and not limited.optimal
+    assert 0 < limited.lower_bound <= proven.cost <= limited.cost
+    assert check_availability(apply_repair(topology, limited), target).feasible

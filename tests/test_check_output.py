@@ -113,3 +113,34 @@ def test_legacy_both_can_emit_json(topology):
     report = json.loads(run.stdout)
     assert [check["model"] for check in report["checks"]] == ["v1", "v2"]
     assert report["checks"][-1]["faults"]
+
+
+def test_text_rounds_in_the_safe_direction_and_json_does_not():
+    shop = Path(__file__).resolve().parents[1] / "examples" / "shop.yaml"
+    text = CliRunner().invoke(app, ["check", str(shop), "--slo", "99.94"]).output
+    assert "Achievable: 99.915%" in text
+    assert "payment: 99.95% -> 99.975% (+0.025 points)" in text
+    more = CliRunner().invoke(
+        app, ["check", str(shop), "--slo", "99.94", "--precision", "10"]).output
+    assert "payment: 99.95% -> 99.9749877465% (+0.0249877465 points)" in more
+    report = json.loads(CliRunner().invoke(
+        app, ["check", str(shop), "--slo", "99.94", "--format", "json"]).stdout)
+    exact = report["checks"][0]["thresholds_pct"]["payment"]
+    assert 99.9749877464 < exact < 99.975
+    sarif = json.loads(CliRunner().invoke(
+        app, ["check", str(shop), "--slo", "99.94", "--format", "sarif"]).stdout)
+    message = sarif["runs"][0]["results"][0]["message"]["text"]
+    assert "achievable availability 99.915%" in message and "payment to 99.975%" in message
+
+
+@pytest.mark.parametrize(("value", "up", "down"), [
+    (99.9749877465, "99.975", "99.9749"),
+    (99.9150209983, "99.9151", "99.915"),
+    (99.95000000000002, "99.95", "99.95"),
+    (100.0, "100", "100"),
+])
+def test_rounding_helpers(value, up, down):
+    from slacheck.check_output import at_least, at_most
+
+    assert at_least(value) == up
+    assert at_most(value) == down
