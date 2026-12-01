@@ -1,0 +1,184 @@
+{
+  "public": [
+    {
+      "dataset": "Applications",
+      "method": "slacheck independent",
+      "found": 59,
+      "infeasible": 59,
+      "false_positives": 0,
+      "graphs": 9,
+      "commitments": 81,
+      "thresholds": 1386,
+      "thresholds_total": 1386
+    },
+    {
+      "dataset": "Applications",
+      "method": "slacheck v2",
+      "found": 59,
+      "infeasible": 59,
+      "false_positives": 15,
+      "graphs": 9,
+      "commitments": 81,
+      "thresholds": null,
+      "thresholds_total": null
+    },
+    {
+      "dataset": "Applications",
+      "method": "Hand error budget",
+      "found": 59,
+      "infeasible": 59,
+      "false_positives": 0,
+      "graphs": 9,
+      "commitments": 81,
+      "thresholds": null,
+      "thresholds_total": null
+    },
+    {
+      "dataset": "Applications",
+      "method": "Sloth",
+      "found": 0,
+      "infeasible": 59,
+      "false_positives": 0,
+      "graphs": 9,
+      "commitments": 81,
+      "thresholds": null,
+      "thresholds_total": null
+    },
+    {
+      "dataset": "Applications",
+      "method": "Pyrra",
+      "found": 0,
+      "infeasible": 59,
+      "false_positives": 0,
+      "graphs": 9,
+      "commitments": 81,
+      "thresholds": null,
+      "thresholds_total": null
+    },
+    {
+      "dataset": "Applications",
+      "method": "OpenSLO",
+      "found": 0,
+      "infeasible": 59,
+      "false_positives": 0,
+      "graphs": 9,
+      "commitments": 81,
+      "thresholds": null,
+      "thresholds_total": null
+    },
+    {
+      "dataset": "Alibaba traces",
+      "method": "slacheck independent",
+      "found": 49,
+      "infeasible": 49,
+      "false_positives": 0,
+      "graphs": 10,
+      "commitments": 90,
+      "thresholds": 2034,
+      "thresholds_total": 2034
+    },
+    {
+      "dataset": "Alibaba traces",
+      "method": "slacheck v2",
+      "found": 49,
+      "infeasible": 49,
+      "false_positives": 1,
+      "graphs": 10,
+      "commitments": 90,
+      "thresholds": null,
+      "thresholds_total": null
+    },
+    {
+      "dataset": "Alibaba traces",
+      "method": "Hand error budget",
+      "found": 49,
+      "infeasible": 49,
+      "false_positives": 0,
+      "graphs": 10,
+      "commitments": 90,
+      "thresholds": null,
+      "thresholds_total": null
+    },
+    {
+      "dataset": "Alibaba traces",
+      "method": "Sloth",
+      "found": 0,
+      "infeasible": 49,
+      "false_positives": 0,
+      "graphs": 10,
+      "commitments": 90,
+      "thresholds": null,
+      "thresholds_total": null
+    },
+    {
+      "dataset": "Alibaba traces",
+      "method": "Pyrra",
+      "found": 0,
+      "infeasible": 49,
+      "false_positives": 0,
+      "graphs": 10,
+      "commitments": 90,
+      "thresholds": null,
+      "thresholds_total": null
+    },
+    {
+      "dataset": "Alibaba traces",
+      "method": "OpenSLO",
+      "found": 0,
+      "infeasible": 49,
+      "false_positives": 0,
+      "graphs": 10,
+      "commitments": 90,
+      "thresholds": null,
+      "thresholds_total": null
+    }
+  ],
+  "repair": [
+    {
+      "dataset": "Synthetic",
+      "cases": 34,
+      "solved": 34,
+      "enumerated": 2,
+      "optimal": 2,
+      "proven": 31,
+      "worse": 0,
+      "worksheet_feasible": 34,
+      "cheaper": 34,
+      "ratio": 5.005586608651969,
+      "largest_gap_pct": 4.361805619778481
+    },
+    {
+      "dataset": "Applications",
+      "cases": 59,
+      "solved": 59,
+      "enumerated": 0,
+      "optimal": 0,
+      "proven": 59,
+      "worse": 0,
+      "worksheet_feasible": 59,
+      "cheaper": 59,
+      "ratio": 1.3230035756853171,
+      "largest_gap_pct": null
+    },
+    {
+      "dataset": "Alibaba traces",
+      "cases": 49,
+      "solved": 49,
+      "enumerated": 8,
+      "optimal": 8,
+      "proven": 49,
+      "worse": 0,
+      "worksheet_feasible": 49,
+      "cheaper": 49,
+      "ratio": 1.128205128204934,
+      "largest_gap_pct": null
+    }
+  ],
+  "correlated": {
+    "target": 99.95,
+    "independent": 99.98990001,
+    "common_cause": 99.939979989995,
+    "enumerated": 99.939979989995,
+    "feasible": false
+  }
+}
