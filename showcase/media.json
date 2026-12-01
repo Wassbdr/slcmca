@@ -1,0 +1,85 @@
+{
+  "media": [
+    {
+      "path": "showcase/demo.gif",
+      "kind": "gif",
+      "width": 1280,
+      "height": 720,
+      "duration_s": 15.1,
+      "size_bytes": 3917598,
+      "caption": "slacheck rejects a 99.94% target on the shop example and names the fix."
+    },
+    {
+      "path": "showcase/videos/demo.mp4",
+      "kind": "video",
+      "width": 1920,
+      "height": 1080,
+      "duration_s": 60.3,
+      "size_bytes": 5332560,
+      "caption": "A real CLI run: infeasible target, JSON and SARIF output, fix, pass."
+    },
+    {
+      "path": "showcase/stills/demo.png",
+      "kind": "image",
+      "width": 1280,
+      "height": 720,
+      "duration_s": 0,
+      "size_bytes": 377713,
+      "caption": "Still frame of demo.mp4."
+    },
+    {
+      "path": "showcase/videos/explainer.mp4",
+      "kind": "video",
+      "width": 1920,
+      "height": 1080,
+      "duration_s": 54.6,
+      "size_bytes": 3637053,
+      "caption": "How availability composes along call paths and where the exact thresholds come from."
+    },
+    {
+      "path": "showcase/stills/explainer.png",
+      "kind": "image",
+      "width": 1280,
+      "height": 720,
+      "duration_s": 0,
+      "size_bytes": 254072,
+      "caption": "Still frame of explainer.mp4."
+    },
+    {
+      "path": "showcase/videos/results.mp4",
+      "kind": "video",
+      "width": 1920,
+      "height": 1080,
+      "duration_s": 32.7,
+      "size_bytes": 1719062,
+      "caption": "Infeasible commitments found by slacheck, a hand worksheet, Sloth, Pyrra and OpenSLO, and what slacheck adds on the public graphs."
+    },
+    {
+      "path": "showcase/stills/results.png",
+      "kind": "image",
+      "width": 1280,
+      "height": 720,
+      "duration_s": 0,
+      "size_bytes": 267454,
+      "caption": "Still frame of results.mp4."
+    },
+    {
+      "path": "showcase/poster.png",
+      "kind": "image",
+      "width": 1280,
+      "height": 720,
+      "duration_s": 0,
+      "size_bytes": 78056,
+      "caption": "Poster with the headline benchmark result."
+    },
+    {
+      "path": "showcase/how-it-works.png",
+      "kind": "image",
+      "width": 1400,
+      "height": 760,
+      "duration_s": 0,
+      "size_bytes": 98816,
+      "caption": "The shop example, its achievable availability and thresholds."
+    }
+  ]
+}

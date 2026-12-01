@@ -1,0 +1,19 @@
+site_name: slacheck
+repo_url: https://github.com/Wassbdr/slacheck
+edit_uri: edit/master/docs/
+theme:
+  name: mkdocs
+nav:
+  - Home: index.md
+  - Use your own data: tutorial.md
+  - Worked examples: examples.md
+  - Shared zones: correlated.md
+  - Joint repair: repair.md
+  - Sloth, Pyrra, OpenSLO, code scanning: interop.md
+  - Architecture: architecture.md
+  - Release checklist: release.md
+exclude_docs: |
+  datadog_api_catalog.md
+  demo.md
+  live_unblock.md
+  paper_mapping.md
